@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"net/url"
 	"os"
 	"time"
 
@@ -72,6 +73,21 @@ func (a *Adapter) Play(ctx context.Context, input playback.Input) error {
 	if input.Location == "" {
 		return &playback.Error{Code: playback.InvalidInput, Message: "empty playback location"}
 	}
+	if input.Kind == "http" {
+		u, e := url.Parse(input.Location)
+		if e != nil || u.Host == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
+			return &playback.Error{Code: playback.InvalidInput, Message: "invalid HTTP input"}
+		}
+		return a.run(ctx, func(ctx context.Context) error {
+			if e := a.probe.LoadHTTP(ctx, input.Location); e != nil {
+				return e
+			}
+			return a.probe.SetPaused(ctx, false)
+		})
+	}
+	if input.Kind != "" && input.Kind != "local-file" {
+		return &playback.Error{Code: playback.InvalidInput, Message: "unsupported input kind"}
+	}
 	info, err := os.Stat(input.Location)
 	if err != nil || !info.Mode().IsRegular() {
 		return &playback.Error{Code: playback.InvalidInput, Message: "location must be an accessible regular local file"}
@@ -106,11 +122,22 @@ func (a *Adapter) Status(ctx context.Context) (playback.Status, error) {
 			return err
 		}
 		s.Idle, s.Paused = legacy.Idle, legacy.Paused
+		s.EndReason = legacy.EndReason
+		var volume float64
+		if e := a.probe.call(ctx, []any{"get_property", "volume"}, &volume); e == nil {
+			s.Volume = &volume
+		}
+		if !s.Idle {
+			var duration float64
+			if e := a.probe.call(ctx, []any{"get_property", "duration"}, &duration); e == nil && duration >= 0 {
+				s.Duration = &duration
+			}
+		}
 		s.Position = legacy.Position
 		switch {
 		case legacy.PlaybackError != "":
 			s.State = playback.Failed
-			s.Failure = &playback.Error{Code: playback.MediaFailed, Message: legacy.PlaybackError}
+			s.Failure = &playback.Error{Code: playback.MediaFailed, Message: "media playback failed"}
 		case legacy.Loading:
 			s.State = playback.Loading
 		case legacy.Idle:
@@ -125,6 +152,15 @@ func (a *Adapter) Status(ctx context.Context) (playback.Status, error) {
 		return nil
 	})
 	return s, err
+}
+
+func (a *Adapter) SetVolume(ctx context.Context, percent float64) error {
+	if percent < 0 || percent > 100 || math.IsNaN(percent) || math.IsInf(percent, 0) {
+		return &playback.Error{Code: playback.InvalidInput, Message: "volume must be between 0 and 100"}
+	}
+	return a.run(ctx, func(ctx context.Context) error {
+		return a.probe.call(ctx, []any{"set_property", "volume", percent}, nil)
+	})
 }
 func (a *Adapter) Close() error {
 	a.gate <- struct{}{}

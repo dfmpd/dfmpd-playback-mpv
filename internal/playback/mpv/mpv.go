@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -42,6 +43,7 @@ type Probe struct {
 	nextID        uint64
 	eventMu       sync.Mutex
 	playbackError string
+	endReason     string
 	loading       bool
 	closeOnce     sync.Once
 	closeErr      error
@@ -70,8 +72,8 @@ func Start(ctx context.Context, executable string) (_ *Probe, err error) {
 		}
 	}()
 	socket := filepath.Join(dir, "ipc")
-	p.cmd = exec.Command(executable, "--no-config", "--idle=yes", "--vid=no", "--input-terminal=no", "--input-ipc-server="+socket)
-	p.cmd.Stderr = os.Stderr
+	p.cmd = exec.Command(executable, "--no-config", "--idle=yes", "--vid=no", "--tls-verify=yes", "--input-terminal=no", "--input-ipc-server="+socket)
+	p.cmd.Stderr = io.Discard // Engine diagnostics may contain private delivery URLs.
 	if err = p.cmd.Start(); err != nil {
 		p.cmd = nil
 		return nil, fmt.Errorf("start mpv: %w", err)
@@ -113,10 +115,14 @@ func (p *Probe) read() {
 			p.eventMu.Lock()
 			switch r.Event {
 			case "start-file":
+				p.endReason = ""
 				p.loading = true
 				p.playbackError = ""
 			case "file-loaded", "end-file":
 				p.loading = false
+				if r.Event == "end-file" {
+					p.endReason = r.Reason
+				}
 			}
 			p.eventMu.Unlock()
 			if r.Event == "end-file" && r.Reason == "error" {
@@ -212,6 +218,8 @@ func (p *Probe) Load(ctx context.Context, path string) error {
 	}
 	p.eventMu.Lock()
 	p.playbackError = ""
+	p.endReason = ""
+	p.loading = true
 	p.eventMu.Unlock()
 	return p.call(ctx, []any{"loadfile", path, "replace"}, nil)
 }
@@ -222,6 +230,7 @@ func (p *Probe) Stop(ctx context.Context) error { return p.call(ctx, []any{"stop
 
 // Status is a diagnostic snapshot, not authoritative daemon state.
 type Status struct {
+	EndReason     string   `json:"end_reason,omitempty"`
 	Loading       bool     `json:"loading,omitempty"`
 	Idle          bool     `json:"idle"`
 	Paused        bool     `json:"paused"`
@@ -251,8 +260,18 @@ func (p *Probe) Status(ctx context.Context) (Status, error) {
 	p.eventMu.Lock()
 	s.PlaybackError = p.playbackError
 	s.Loading = p.loading
+	s.EndReason = p.endReason
 	p.eventMu.Unlock()
 	return s, nil
+}
+
+func (p *Probe) LoadHTTP(ctx context.Context, location string) error {
+	p.eventMu.Lock()
+	p.playbackError = ""
+	p.endReason = ""
+	p.loading = true
+	p.eventMu.Unlock()
+	return p.call(ctx, []any{"loadfile", location, "replace"}, nil)
 }
 
 // Close attempts graceful shutdown, then kills and reaps the owned child.

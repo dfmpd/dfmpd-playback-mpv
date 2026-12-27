@@ -21,7 +21,7 @@ func toSDKError(err error) error {
 	return err
 }
 func (b *backend) Play(ctx context.Context, input sdk.Input) error {
-	return toSDKError(b.adapter.Play(ctx, playback.Input{Location: input.Location}))
+	return toSDKError(b.adapter.Play(ctx, playback.Input{Location: input.Location, Kind: input.Kind}))
 }
 func (b *backend) Pause(ctx context.Context) error  { return toSDKError(b.adapter.Pause(ctx)) }
 func (b *backend) Resume(ctx context.Context) error { return toSDKError(b.adapter.Resume(ctx)) }
@@ -35,6 +35,15 @@ func (b *backend) Status(ctx context.Context) (sdk.Status, error) {
 	if s.Failure != nil {
 		failure = &sdk.Error{Code: sdk.Code(s.Failure.Code), Message: s.Failure.Message}
 	}
-	return sdk.Status{State: sdk.State(s.State), Idle: s.Idle, Paused: s.Paused, Position: s.Position, Failure: failure}, toSDKError(err)
+	return sdk.Status{Duration: s.Duration, Volume: s.Volume, EndReason: s.EndReason, State: sdk.State(s.State), Idle: s.Idle, Paused: s.Paused, Position: s.Position, Failure: failure}, toSDKError(err)
 }
 func (b *backend) Close() error { return toSDKError(b.adapter.Close()) }
+
+func (b *backend) SupportedInputs() []string { return []string{"local-file", "http"} }
+func (b *backend) SetVolume(ctx context.Context, percent float64) error {
+	v, ok := b.adapter.(playback.VolumeAdapter)
+	if !ok {
+		return &sdk.Error{Code: sdk.Rejected, Message: "volume unsupported"}
+	}
+	return toSDKError(v.SetVolume(ctx, percent))
+}

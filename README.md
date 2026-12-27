@@ -15,9 +15,9 @@ separate DFMPD SDK stdio protocol. It owns no queue, Source, or client IPC.
   idle/pause/time-pos properties, and file-loaded/end-file events.
 - mpv must include the codecs/output backend required by your media and system.
   FLAC and MP3 decoding belong to mpv, not this plugin.
-- The sole Go module dependency is the published `github.com/dfmpd/dfmpd-sdk`
-  pseudo-version pinned in go.mod. No daemon source, go.work, or local replace is
-  required. FFmpeg is only needed by the host's generated-FLAC integration tests.
+- The sole Go module dependency is `github.com/dfmpd/dfmpd-sdk`. New optional
+  Playback features currently use a development replace to `../SDK` pending publication.
+  No daemon source or go.work is required. FFmpeg is only needed by host media tests.
 
 ```sh
 GOWORK=off go mod tidy
@@ -40,7 +40,7 @@ Build/install the daemon separately, then provide the explicit plugin path:
 ```sh
 dfmpd -playback-plugin /absolute/path/dfmpd-playback-mpv
 # Optional mpv executable override (forwarded to the plugin in C2):
-dfmpd -playback-plugin /absolute/path/dfmpd-playback-mpv -mpv /usr/bin/mpv
+dfmpd -playback-plugin /absolute/path/dfmpd-playback-mpv -playback-plugin-arg=-mpv -playback-plugin-arg=/usr/bin/mpv
 ```
 
 The daemon requires a private `XDG_RUNTIME_DIR`. Use `dfmpc` separately for
@@ -49,16 +49,18 @@ The plugin also accepts `-mpv executable` directly, but it is not an interactive
 player: stdin/stdout are reserved for newline-delimited JSON-RPC, stderr for
 logs. The host must initialize the session and supervise the process.
 
-Protocol version 1 declares kind `playback`, input `local-file`, and operations
-play/pause/resume/stop/seek/status. The SDK handles `plugin.initialize` and
+Protocol version 1 declares kind `playback`, inputs `local-file`/`http`, and operations
+play/pause/resume/stop/seek/status plus optional volume. The SDK handles `plugin.initialize` and
 `plugin.shutdown`, framing, required-field validation and deadlines. Unknown
 JSON fields are allowed within the supported version. Public DFMPD client IPC
 and raw mpv replies are not exposed through this boundary.
 
 ## Limits and cleanup
 
-Only accessible local regular files are accepted. There is no URL/authentication
-support, automatic discovery, installation, restart, or hot reload. A successful
+Local inputs must be accessible regular files. Typed HTTP/HTTPS inputs are also accepted;
+TLS verification is enabled and raw engine diagnostics are suppressed to avoid URL leaks.
+The daemon normally supplies an opaque loopback relay URL, keeping provider authentication
+and system-CA upstream fetching outside mpv. There is no automatic discovery, installation, restart, or hot reload. A successful
 play acknowledges acceptance, not audible playback. Timeouts/lost replies can
 leave an operation outcome unknown; mutations must not be automatically retried.
 The SDK protocol remains experimental, not a stable general plugin API.
@@ -102,3 +104,13 @@ tests use fake SDK processes. C2 hosts retain their original in-tree default.
 Repository: https://github.com/dfmpd/dfmpd-playback-mpv.
 This repository is managed independently of the DFMPD daemon.
 Code copied from DFMPD retains AGPL-3.0 licensing; see LICENSE.
+
+## Current optional v1 additions
+
+The host checks capability `http` before sending Input.kind=http, and operation
+`volume` before sending playback.volume(percent=0..100). Absent kind remains local.
+Status may include duration_seconds, volume_percent and end_reason; unknown old
+fields remain compatible. No mandatory method was added to the old Backend
+interface. Natural end reporting supports Core's automatic queue advance.
+Real Navidrome decoding through the host relay has passed with null audio output;
+audible desktop output remains a manual acceptance check.
