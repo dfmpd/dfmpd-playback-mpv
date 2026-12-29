@@ -9,7 +9,7 @@ separate DFMPD SDK stdio protocol. It owns no queue, Source, or client IPC.
 
 - Go 1.27.2 or later, as specified by go.mod.
 - Linux for the currently tested DFMPD process-group supervision, and Unix sockets.
-- mpv 0.41.0 is the verified version. Older versions have not been qualified;
+- mpv 0.41.0 and 0.42.0 have been verified. Older versions have not been qualified;
   there is no claim of a lower supported minimum or runtime version gate.
   mpv must support `--input-ipc-server`, `loadfile`, `seek absolute+exact`,
   idle/pause/time-pos properties, and file-loaded/end-file events.
@@ -114,3 +114,25 @@ fields remain compatible. No mandatory method was added to the old Backend
 interface. Natural end reporting supports Core's automatic queue advance.
 Real Navidrome decoding through the host relay has passed with null audio output;
 audible desktop output remains a manual acceptance check.
+
+## Video and mpvpaper
+
+The same binary supports `-video` for an ordinary mpv video window, or
+`-backend mpvpaper -output OUTPUT` (optional `-mpvpaper PATH`) for a Wayland
+wallpaper Playback. Default remains audio-only mpv. Select one backend per instance;
+Core owns audio/video together and no second renderer is spawned for synchronization.
+mpvpaper must be installed separately; a compatible Wayland compositor/output is
+required (this work was tested with installed mpvpaper 1.9 and mpv 0.42.0; verify
+with your local versions). No platform portability is claimed for mpvpaper.
+
+Source resolves yt-dlp input; mpv ytdl is disabled. Video-window close stops the
+current media while keeping the backend reusable. The wallpaper backend starts
+lazily on Play, stops/reaps its renderer on Stop, and does not enable auto-pause,
+auto-stop or independent loop modes. Existing nonempty mpvpaper pause/stop lists
+are refused to avoid competing control policy; the plugin never edits them.
+Shutdown, reader and process waits are bounded and cleanup failure is reported.
+Optional `play_paused` loads with pause established before loadfile.
+
+Own silent video fixtures passed real yt-dlp/Core/mpv null-rendering E2E and actual
+Wayland mpvpaper rendering with null audio. This does not establish audible output,
+human visual acceptance or every compositor/version combination.

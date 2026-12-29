@@ -45,6 +45,7 @@ type Probe struct {
 	playbackError string
 	endReason     string
 	loading       bool
+	initialLoad   bool
 	closeOnce     sync.Once
 	closeErr      error
 }
@@ -52,6 +53,10 @@ type Probe struct {
 // Start uses a private socket and waits for an actual IPC response.
 // The context bounds startup; Close owns the child's subsequent lifetime.
 func Start(ctx context.Context, executable string) (_ *Probe, err error) {
+	return start(ctx, launch{executable: executable})
+}
+
+func start(ctx context.Context, options launch) (_ *Probe, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	base := os.Getenv("XDG_RUNTIME_DIR")
@@ -65,14 +70,27 @@ func Start(ctx context.Context, executable string) (_ *Probe, err error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Probe{dir: dir, done: make(chan struct{}), responses: make(chan response, 1), readDone: make(chan struct{})}
+	p := &Probe{dir: dir, done: make(chan struct{}), responses: make(chan response, 1), readDone: make(chan struct{}), loading: options.paper, initialLoad: options.paper}
 	defer func() {
 		if err != nil {
 			_ = p.Close()
 		}
 	}()
 	socket := filepath.Join(dir, "ipc")
-	p.cmd = exec.Command(executable, "--no-config", "--idle=yes", "--vid=no", "--tls-verify=yes", "--input-terminal=no", "--input-ipc-server="+socket)
+	args, e := options.args(socket)
+	if e != nil {
+		return nil, e
+	}
+	if options.video && !options.paper {
+		// Closing a video window stops its media without killing the reusable
+		// engine/plugin session. All other built-in controls retain mpv defaults.
+		bindings := filepath.Join(dir, "input.conf")
+		if e := os.WriteFile(bindings, []byte("CLOSE_WIN stop\n"), 0600); e != nil {
+			return nil, e
+		}
+		args = append(args, "--input-conf="+bindings)
+	}
+	p.cmd = exec.Command(options.executable, args...)
 	p.cmd.Stderr = io.Discard // Engine diagnostics may contain private delivery URLs.
 	if err = p.cmd.Start(); err != nil {
 		p.cmd = nil
@@ -258,6 +276,13 @@ func (p *Probe) Status(ctx context.Context) (Status, error) {
 		}
 	}
 	p.eventMu.Lock()
+	// mpvpaper loads its initial input before a host can attach to IPC. A
+	// file-loaded event may predate the connection; an observed media position
+	// confirms that initial load without depending on event replay.
+	if p.initialLoad && !s.Idle && s.Position != nil {
+		p.loading = false
+		p.initialLoad = false
+	}
 	s.PlaybackError = p.playbackError
 	s.Loading = p.loading
 	s.EndReason = p.endReason
@@ -288,13 +313,21 @@ func (p *Probe) Close() error {
 			case <-p.done:
 			case <-time.After(time.Second):
 				_ = p.cmd.Process.Kill()
-				<-p.done
+				select {
+				case <-p.done:
+				case <-time.After(time.Second):
+					p.closeErr = errors.Join(p.closeErr, errors.New("engine reap deadline exceeded"))
+				}
 			}
 		}
 		if p.conn != nil {
-			<-p.readDone
+			select {
+			case <-p.readDone:
+			case <-time.After(time.Second):
+				p.closeErr = errors.Join(p.closeErr, errors.New("engine reader deadline exceeded"))
+			}
 		}
-		p.closeErr = os.RemoveAll(p.dir)
+		p.closeErr = errors.Join(p.closeErr, os.RemoveAll(p.dir))
 	})
 	return p.closeErr
 }

@@ -86,3 +86,7 @@ type Adapter interface {
 type VolumeAdapter interface {
 	SetVolume(context.Context, float64) error
 }
+
+type PausedAdapter interface {
+	PlayPaused(context.Context, Input) error
+}

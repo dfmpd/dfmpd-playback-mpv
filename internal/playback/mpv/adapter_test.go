@@ -62,6 +62,14 @@ func TestAdapterCommands(t *testing.T) {
 			t.Fatalf("got %v, want %v", got, want)
 		}
 	}
+	if e := a.PlayPaused(ctx, playback.Input{Location: path}); e != nil {
+		t.Fatal(e)
+	}
+	for _, want := range [][]any{{"set_property", "pause", true}, {"loadfile", path, "replace"}, {"set_property", "pause", true}} {
+		if got := <-commands; !reflect.DeepEqual(got, want) {
+			t.Fatalf("paused load: got %v want %v", got, want)
+		}
+	}
 	for _, seconds := range []float64{-1, math.NaN(), math.Inf(1)} {
 		assertCode(t, a.Seek(ctx, seconds), playback.InvalidInput)
 	}

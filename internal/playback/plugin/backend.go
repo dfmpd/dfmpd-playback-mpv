@@ -23,6 +23,13 @@ func toSDKError(err error) error {
 func (b *backend) Play(ctx context.Context, input sdk.Input) error {
 	return toSDKError(b.adapter.Play(ctx, playback.Input{Location: input.Location, Kind: input.Kind}))
 }
+func (b *backend) PlayPaused(ctx context.Context, input sdk.Input) error {
+	v, ok := b.adapter.(playback.PausedAdapter)
+	if !ok {
+		return &sdk.Error{Code: sdk.Rejected, Message: "paused loading unsupported"}
+	}
+	return toSDKError(v.PlayPaused(ctx, playback.Input{Location: input.Location, Kind: input.Kind}))
+}
 func (b *backend) Pause(ctx context.Context) error  { return toSDKError(b.adapter.Pause(ctx)) }
 func (b *backend) Resume(ctx context.Context) error { return toSDKError(b.adapter.Resume(ctx)) }
 func (b *backend) Stop(ctx context.Context) error   { return toSDKError(b.adapter.Stop(ctx)) }

@@ -24,7 +24,13 @@ type Adapter struct {
 var _ playback.Adapter = (*Adapter)(nil)
 
 func Open(ctx context.Context, executable string) (*Adapter, error) {
-	p, err := Start(ctx, executable)
+	return open(ctx, launch{executable: executable})
+}
+func OpenVideo(ctx context.Context, executable string) (*Adapter, error) {
+	return open(ctx, launch{executable: executable, video: true})
+}
+func open(ctx context.Context, options launch) (*Adapter, error) {
+	p, err := start(ctx, options)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -70,6 +76,12 @@ func (a *Adapter) run(ctx context.Context, fn func(context.Context) error) error
 }
 
 func (a *Adapter) Play(ctx context.Context, input playback.Input) error {
+	return a.load(ctx, input, false)
+}
+func (a *Adapter) PlayPaused(ctx context.Context, input playback.Input) error {
+	return a.load(ctx, input, true)
+}
+func (a *Adapter) load(ctx context.Context, input playback.Input, paused bool) error {
 	if input.Location == "" {
 		return &playback.Error{Code: playback.InvalidInput, Message: "empty playback location"}
 	}
@@ -79,10 +91,15 @@ func (a *Adapter) Play(ctx context.Context, input playback.Input) error {
 			return &playback.Error{Code: playback.InvalidInput, Message: "invalid HTTP input"}
 		}
 		return a.run(ctx, func(ctx context.Context) error {
+			if paused {
+				if e := a.probe.SetPaused(ctx, true); e != nil {
+					return e
+				}
+			}
 			if e := a.probe.LoadHTTP(ctx, input.Location); e != nil {
 				return e
 			}
-			return a.probe.SetPaused(ctx, false)
+			return a.probe.SetPaused(ctx, paused)
 		})
 	}
 	if input.Kind != "" && input.Kind != "local-file" {
@@ -93,10 +110,15 @@ func (a *Adapter) Play(ctx context.Context, input playback.Input) error {
 		return &playback.Error{Code: playback.InvalidInput, Message: "location must be an accessible regular local file"}
 	}
 	return a.run(ctx, func(ctx context.Context) error {
+		if paused {
+			if e := a.probe.SetPaused(ctx, true); e != nil {
+				return e
+			}
+		}
 		if err := a.probe.Load(ctx, input.Location); err != nil {
 			return err
 		}
-		return a.probe.SetPaused(ctx, false)
+		return a.probe.SetPaused(ctx, paused)
 	})
 }
 func (a *Adapter) Pause(ctx context.Context) error {
