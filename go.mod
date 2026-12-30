@@ -2,6 +2,4 @@ module github.com/dfmpd/dfmpd-playback-mpv
 
 go 1.27.2
 
-require github.com/dfmpd/dfmpd-sdk v0.0.0-20261021232921-c5fb69506632
-
-replace github.com/dfmpd/dfmpd-sdk => ../SDK
+require github.com/dfmpd/dfmpd-sdk v0.0.0-20261230133754-df96cfdf902a
