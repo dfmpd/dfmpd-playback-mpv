@@ -17,8 +17,7 @@ separate DFMPD SDK stdio protocol. It owns no queue, Source, or client IPC.
   idle/pause/time-pos properties, and file-loaded/end-file events.
 - mpv must include the codecs/output backend required by your media and system.
   FLAC and MP3 decoding belong to mpv, not this plugin.
-- The sole Go module dependency is `github.com/dfmpd/dfmpd-sdk`. New optional
-  Playback features currently use a development replace to `../SDK` pending publication.
+- The sole Go module dependency is `github.com/dfmpd/dfmpd-sdk`. Optional Playback features use the pinned published SDK `v0.0.0-20261230133754-df96cfdf902a`.
   No daemon source or go.work is required. FFmpeg is only needed by host media tests.
 
 ```sh
