@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
 # mpv playback probe (M0/M1)
 
 Run from the repository root on Unix with Go and mpv installed:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 dot-1245
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // mpv-probe is an interactive M0 experiment, not the DFMPD daemon.
 package main
 

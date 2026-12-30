@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
 # dfmpd-playback-mpv
 
 Independent experimental Playback plugin for DFMPD. Plugin ID (the protocol's

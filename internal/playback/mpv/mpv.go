@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 dot-1245
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // Package mpv implements the mpv playback adapter and its M0 IPC transport.
 package mpv
 
